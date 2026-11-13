@@ -38,23 +38,24 @@ app.listen(env.PORT, () => console.log(`Valencia Payroll API on http://localhost
   for (const e of emps) if (e.email && (await ensureLogin(e.cid, e.id, e.email, false)) === 'created') made++;
   if (made) console.log(`${made} employee login(s) created with the default password`);
 
-  // One-off, asked for on 5 Nov 2026: Jay More's salary = ₹30,000 with HRA ₹5,000, so PF is ₹3,000 and PT ₹200.
-  // From 1 Oct 2026 (replaces any later revision, e.g. the one saved on 5 Nov). Runs once (audit marker).
-  const { createRevision } = await import('./routes/employees');
-  const { sql: q } = await import('drizzle-orm');
-  const jays = await db.select().from(schema.employees).where(and(q`lower(${schema.employees.firstName}) = 'jay'`, q`lower(${schema.employees.lastName}) = 'more'`, inArray(schema.employees.status, ['ACTIVE', 'NOTICE'])));
-  for (const j of jays) {
-    const [done] = await db.select({ id: schema.auditLog.id }).from(schema.auditLog).where(and(eq(schema.auditLog.action, 'data_fix_salary_30k_from_oct'), eq(schema.auditLog.entityId, j.id)));
-    if (done) continue;
-    const [admin] = await db.select().from(schema.users).where(and(eq(schema.users.companyId, j.companyId), q`json_contains(${schema.users.roles}, '"COMPANY_ADMIN"')`)).limit(1);
-    const from = '2026-10-01';
-    const req = { user: { cid: j.companyId, sub: admin?.id ?? null }, ip: null };
-    await createRevision(req, j.id, { components: [
-      { code: 'BASIC', name: 'Basic', monthly: 15000, isWage: true }, { code: 'HRA', name: 'House Rent Allowance', monthly: 5000, isWage: false },
-      { code: 'LTA', name: 'Leave & Travel Allowance', monthly: 3000, isWage: true }, { code: 'SPECIAL', name: 'Special Allowance', monthly: 7000, isWage: true },
-    ] }, 0, from);
-    await db.update(schema.employees).set({ pfOptOut: false, ptExempt: false }).where(eq(schema.employees.id, j.id));
-    await db.insert(schema.auditLog).values({ companyId: j.companyId, userId: admin?.id ?? null, action: 'data_fix_salary_30k_from_oct', entity: 'employee', entityId: j.id, after: { monthlyGross: 30000, hra: 5000, effectiveFrom: from } });
-    console.log(`Salary set for ${j.firstName} ${j.lastName}: 30,000 from ${from}`);
+  // One-off, asked for on 13 Nov 2026: undo the ₹30,000 salary set for Jay More on 5 Nov — his own salary from before
+  // (the one in force on 30 Sep 2026) applies again. Runs once (audit marker).
+  const { sql: q, gte: gteOp, desc: descOp } = await import('drizzle-orm');
+  const { needsRecalc } = await import('./lib/runs');
+  const S = schema.salaryStructures, AL = schema.auditLog;
+  const fixed = await db.select({ id: AL.entityId, cid: AL.companyId }).from(AL).where(q`${AL.action} like 'data_fix_salary_30k%'`);
+  for (const f of fixed) {
+    if (!f.id) continue;
+    const [undone] = await db.select({ id: AL.id }).from(AL).where(and(eq(AL.action, 'data_fix_undo_salary_30k'), eq(AL.entityId, f.id)));
+    if (undone) continue;
+    const [orig] = await db.select().from(S).where(and(eq(S.employeeId, f.id), q`${S.effectiveFrom} < '2026-10-01'`)).orderBy(descOp(S.effectiveFrom)).limit(1);
+    if (!orig) continue; // nothing to go back to
+    await db.transaction(async (tx) => {
+      await tx.delete(S).where(and(eq(S.employeeId, f.id!), gteOp(S.effectiveFrom, '2026-10-01')));
+      await tx.update(S).set({ effectiveTo: null }).where(eq(S.id, orig.id));
+    });
+    await db.insert(AL).values({ companyId: f.cid, action: 'data_fix_undo_salary_30k', entity: 'employee', entityId: f.id, after: { restored: { effectiveFrom: orig.effectiveFrom, monthlyGross: orig.monthlyGross } } });
+    if (f.cid) await needsRecalc(f.cid);
+    console.log(`Salary change undone for employee ${f.id}: back to ${orig.monthlyGross} from ${orig.effectiveFrom}`);
   }
 })().catch((e) => console.warn('Default password update skipped:', (e as Error).message));
