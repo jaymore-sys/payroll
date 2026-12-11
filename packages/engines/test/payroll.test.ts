@@ -138,6 +138,10 @@ describe('company payslip format (September 2026 payslips)', () => {
     expect(sep(25001).deductions.pf).toBe(3000);
     expect(sep(80000).deductions.pf).toBe(3000);
   });
+  it('PF ignores LOP: ₹20,000 gross with 10 LOP days still ₹2,400', () => {
+    expect(sep(20000, 10).deductions.pf).toBe(2400);
+    expect(sep(20000, 30).deductions.pf).toBe(2400);
+  });
   it('₹37,500 gross with 3 LOP days: gross 33,751, PF capped at ₹3,000, net 30,551', () => {
     const p = sep(37500, 3);
     expect(p.earnings.map((e) => e.amount)).toEqual([16875, 8438, 3375, 5063]);

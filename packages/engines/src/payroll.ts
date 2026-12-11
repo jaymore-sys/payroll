@@ -66,7 +66,9 @@ export function computePayslip(i: PayslipInput, statRules: StatutoryRule[], taxR
 
   // 2. Statutory on prorated wages
   const wages = earnings.filter((e) => e.isWage).reduce((a, e) => a.plus(e.amount), D(0)).plus(rupee(D(i.deemedWages ?? 0).times(ratio)));
-  const stat = computeStatutory(i.employee, { month: i.month, pfWage: n(wages), esiGross: n(regular), grossMonthly: n(regular), payableDays: Math.max(payable, 1) }, statRules);
+  // PF does not depend on LOP: full monthly gross, prorated only for joiners / leavers (days on the rolls).
+  const pfGross = rupee(i.components.reduce((a, c) => a.plus(c.monthly), D(0)).times(period).dividedBy(dim));
+  const stat = computeStatutory(i.employee, { month: i.month, pfWage: n(wages), esiGross: n(regular), grossMonthly: n(regular), pfGross: n(pfGross), payableDays: Math.max(payable, 1) }, statRules);
   const pfEmp = D((stat.pf?.employee as number) ?? 0).plus((stat.pf?.vpf as number) ?? 0);
   const esiEmp = D((stat.esi?.employee as number) ?? 0);
   const pt = D(stat.pt.amount), lwf = D(stat.lwf.employee);
