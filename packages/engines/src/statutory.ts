@@ -39,9 +39,9 @@ export function computeStatutory(e: StatEmployee, m: MonthInputs, rules: Statuto
   let pf = null as null | Record<string, number | string>;
   if (pfR && !e.pfOptOut) {
     const p = pfR.params;
-    const capped = e.pfCapMode === 'capped' && !e.internationalWorker;
-    const base = capped ? min(m.pfWage, p.ceiling) : D(m.pfWage);
-    const ceilWage = min(m.pfWage, p.ceiling);
+    // Company rule: PF on the month's gross — 12% up to ₹25,000 (the ceiling), so a flat ₹3,000 above it.
+    const ceilWage = min(m.grossMonthly, p.ceiling);
+    const base = e.internationalWorker ? D(m.grossMonthly) : ceilWage;
     const epsEligible = !e.internationalWorker && e.age < p.epsAgeLimit && !(e.doj >= '2014-09-01' && D(m.pfWage).gt(p.ceiling));
     if (!epsEligible) notes.push('No EPS: age, international worker or post-Sep-2014 joiner above ceiling');
     const fixed = e.pfFixed !== undefined && e.pfFixed !== null && e.pfFixed >= 0 ? D(e.pfFixed) : null;
