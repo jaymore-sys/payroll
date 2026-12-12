@@ -71,7 +71,7 @@ function build(gross: Decimal, i: CtcInput, tpl: ComponentDef[], rules: Statutor
   const month = i.asOf ?? new Date().toISOString().slice(0, 7);
   const stat = computeStatutory(
     { gender: i.gender ?? 'M', state: i.state, age: i.age ?? 30, doj: i.doj ?? `${month}-01`, pfCapMode: i.pfCapMode, pfOptOut: i.pfOptOut, pfFixed: i.pfFixed, internationalWorker: i.internationalWorker, esiExempt: i.esiExempt, ptExempt: i.ptExempt },
-    { month, pfWage: n(effWages), esiGross: n(gross), grossMonthly: n(gross), pfBasic: n(amt.BASIC ?? 0), pfBasicFull: n(amt.BASIC ?? 0), payableDays: 30 },
+    { month, pfWage: n(effWages), esiGross: n(gross), grossMonthly: n(gross), pfBasic: n(amt.BASIC ?? 0), payableDays: 30 },
     rules,
   );
   const erPf = D((stat.pf?.employerTotal as number) ?? 0);

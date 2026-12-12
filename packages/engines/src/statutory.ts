@@ -26,7 +26,6 @@ export interface MonthInputs {
   esiGross: number;   // ESI gross for the month
   grossMonthly: number; // for PT
   pfBasic: number;      // for PF: Basic earned this month (after LOP), as on the payslip
-  pfBasicFull: number;  // for PF: the salary structure's monthly Basic
   payableDays: number;
 }
 
@@ -41,8 +40,8 @@ export function computeStatutory(e: StatEmployee, m: MonthInputs, rules: Statuto
   let pf = null as null | Record<string, number | string>;
   if (pfR && !e.pfOptOut) {
     const p = pfR.params;
-    // Company rule: Basic ₹25,000 (the ceiling) or more → flat ₹3,000; below it, 12% of the Basic earned this month (after LOP).
-    const ceilWage = D(m.pfBasicFull).gte(p.ceiling) ? D(p.ceiling) : min(m.pfBasic, p.ceiling);
+    // Company rule, on the Basic earned this month (after LOP): below ₹25,000 (the ceiling) → 12% of it; ₹25,000 or more → flat ₹3,000.
+    const ceilWage = min(m.pfBasic, p.ceiling);
     const base = e.internationalWorker ? D(m.pfBasic) : ceilWage;
     const epsEligible = !e.internationalWorker && e.age < p.epsAgeLimit && !(e.doj >= '2014-09-01' && D(m.pfWage).gt(p.ceiling));
     if (!epsEligible) notes.push('No EPS: age, international worker or post-Sep-2014 joiner above ceiling');

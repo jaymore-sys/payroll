@@ -55,7 +55,7 @@ describe('tax engine (spec §7)', () => {
 
 describe('statutory engine (spec §6)', () => {
   const emp = { gender: 'M' as const, state: 'MH', age: 30, doj: '2012-04-01', pfCapMode: 'capped' as const };
-  const m = { month: '2026-06', pfWage: 30000, esiGross: 60000, grossMonthly: 60000, pfBasic: 60000, pfBasicFull: 60000, payableDays: 30, wages: 30000 };
+  const m = { month: '2026-06', pfWage: 30000, esiGross: 60000, grossMonthly: 60000, pfBasic: 60000, payableDays: 30, wages: 30000 };
   it('PF capped at ₹15,000 wage', () => {
     const s = computeStatutory(emp, m, SR);
     expect(s.pf).toMatchObject({ pfWage: 15000, employee: 1800, eps: 1250, epf: 550, edli: 75 });
@@ -63,14 +63,14 @@ describe('statutory engine (spec §6)', () => {
   it('PF ceiling ₹25,000 from September 2026 wages: ₹3,000 employee, EPS ₹2,083', () => {
     expect(computeStatutory(emp, { ...m, month: '2026-08' }, SR).pf).toMatchObject({ employee: 1800 });
     expect(computeStatutory(emp, { ...m, month: '2026-10' }, SR).pf).toMatchObject({ pfWage: 25000, employee: 3000, eps: 2083, epf: 917, edli: 125 });
-    expect(computeStatutory(emp, { ...m, month: '2026-10', pfBasic: 20000, pfBasicFull: 20000 }, SR).pf).toMatchObject({ employee: 2400 }); // 12% of Basic below the ceiling
+    expect(computeStatutory(emp, { ...m, month: '2026-10', pfBasic: 20000 }, SR).pf).toMatchObject({ employee: 2400 }); // 12% of Basic below the ceiling
   });
   it('PF stays capped even when the structure says actual', () => {
     expect(computeStatutory({ ...emp, pfCapMode: 'actual' }, { ...m, month: '2026-10' }, SR).pf).toMatchObject({ employee: 3000 });
   });
   it('no EPS for post-Sep-2014 joiner above the ceiling', () => {
     expect(computeStatutory({ ...emp, doj: '2020-01-01' }, m, SR).pf).toMatchObject({ eps: 0, epf: 1800 });
-    expect(computeStatutory({ ...emp, doj: '2020-01-01' }, { ...m, pfWage: 14000, pfBasic: 14000, pfBasicFull: 14000 }, SR).pf).toMatchObject({ eps: 1166 });
+    expect(computeStatutory({ ...emp, doj: '2020-01-01' }, { ...m, pfWage: 14000, pfBasic: 14000 }, SR).pf).toMatchObject({ eps: 1166 });
   });
   it('no EPS at 58 or above', () => {
     const s = computeStatutory({ ...emp, age: 58 }, m, SR);

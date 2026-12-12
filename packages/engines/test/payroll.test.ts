@@ -139,10 +139,11 @@ describe('company payslip format (September 2026 payslips)', () => {
     expect(sep(50002).deductions.pf).toBe(3000);  // Basic 25,001
     expect(sep(100000).deductions.pf).toBe(3000); // Basic 50,000
   });
-  it('Basic below ₹25,000: 12% of the Basic earned after LOP; ₹25,000 or more: ₹3,000 whatever the LOP', () => {
-    expect(sep(40000, 10).deductions.pf).toBe(1600);  // Basic 20,000 → 13,333 earned in 20 of 30 days
-    expect(sep(50000, 10).deductions.pf).toBe(3000);  // Basic 25,000
-    expect(sep(100000, 10).deductions.pf).toBe(3000);
+  it('PF on Basic after LOP: below ₹25,000 → 12% of it; ₹25,000 or more → ₹3,000', () => {
+    expect(sep(40000, 10).deductions.pf).toBe(1600);  // Basic 20,000 → 13,333 after 10 LOP days
+    expect(sep(60000, 10).deductions.pf).toBe(2400);  // Basic 30,000 → 20,000 after LOP: below 25,000, so 12%
+    expect(sep(90000, 10).deductions.pf).toBe(3000);  // Basic 45,000 → 30,000 after LOP
+    expect(sep(50000, 0).deductions.pf).toBe(3000);   // Basic 25,000
   });
   it('₹37,500 gross with 3 LOP days: gross 33,751, PF 12% of earned Basic 16,875 = ₹2,025, net 31,526', () => {
     const p = sep(37500, 3);
