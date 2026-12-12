@@ -27,12 +27,12 @@ beforeAll(async () => {
 afterAll(() => closeDb());
 
 describe('salary with my own split', () => {
-  it('lower HRA lifts the PF wage to the ₹25,000 cap: PF 3,000 on a 30,000 gross', async () => {
+  it('PF is 12% of Basic: Basic 15,000 → PF 1,800 on a 30,000 gross', async () => {
     const components = [{ code: 'BASIC', name: 'Basic', monthly: 15000, isWage: true }, { code: 'HRA', name: 'House Rent Allowance', monthly: 5000, isWage: false }, { code: 'LTA', name: 'Leave & Travel Allowance', monthly: 3000, isWage: true }, { code: 'SPECIAL', name: 'Special Allowance', monthly: 7000, isWage: true }];
     const p = await as('payroll').post('/ctc/preview', { components });
     expect(p.status).toBe(200);
     expect(p.body.monthlyGross).toBe(30000);
-    expect(p.body.employee.pf).toBe(3000);
+    expect(p.body.employee.pf).toBe(1800);
     expect(p.body.employee.pt).toBe(200);
   });
   it('saving a salary again on the same start date corrects it instead of failing', async () => {
@@ -42,7 +42,7 @@ describe('salary with my own split', () => {
     const again = await as('admin').post(`/employees/${emp.id}/salary-revisions`, { components: [{ code: 'BASIC', name: 'Basic', monthly: 15000, isWage: true }, { code: 'HRA', name: 'House Rent Allowance', monthly: 5000, isWage: false }, { code: 'LTA', name: 'Leave & Travel Allowance', monthly: 3000, isWage: true }, { code: 'SPECIAL', name: 'Special Allowance', monthly: 7000, isWage: true }], effectiveFrom: '2026-12-01' });
     expect(again.status).toBe(201);
     expect(again.body.id).toBe(first.body.id);
-    expect(again.body.breakup.employee.pf).toBe(3000);
+    expect(again.body.breakup.employee.pf).toBe(1800);
     // An earlier date (last month) replaces the later salary.
     const earlier = await as('admin').post(`/employees/${emp.id}/salary-revisions`, { monthlyGross: 30000, effectiveFrom: '2026-11-01' });
     expect(earlier.status).toBe(201);

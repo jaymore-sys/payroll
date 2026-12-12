@@ -126,28 +126,28 @@ describe('company payslip format (September 2026 payslips)', () => {
     const st = splitCtc({ annualCtc: 0, monthlyGross: gross, metro: true, pfCapMode: 'capped', state: 'MH', asOf: '2026-09' });
     return computePayslip({ month: '2026-09', components: st.components, deemedWages: st.deemedWages, lopDays, employee: { ...emp, doj: '2025-06-18', metro: true } }, SR, TR);
   };
-  it('₹30,000 gross: Basic 50%, HRA 25%, LTA 10%, Special 15%; PF ₹3,000 (gross above ₹25,000); net 26,800', () => {
+  it('₹30,000 gross: Basic 50%, HRA 25%, LTA 10%, Special 15%; PF 12% of Basic ₹15,000 = ₹1,800; net 28,000', () => {
     const p = sep(30000);
     expect(p.earnings.map((e) => [e.name, e.amount])).toEqual([['Basic', 15000], ['House Rent Allowance', 7500], ['Leave & Travel Allowance', 3000], ['Special Allowance', 4500]]);
-    expect(p.deductions).toMatchObject({ pf: 3000, pt: 200, tds: 0, esi: 0, total: 3200 });
-    expect(p.net).toBe(26800);
+    expect(p.deductions).toMatchObject({ pf: 1800, pt: 200, tds: 0, esi: 0, total: 2000 });
+    expect(p.net).toBe(28000);
   });
-  it('PF is 12% of gross up to ₹25,000, ₹3,000 above it', () => {
-    expect(sep(20000).deductions.pf).toBe(2400);
-    expect(sep(25000).deductions.pf).toBe(3000);
-    expect(sep(25001).deductions.pf).toBe(3000);
-    expect(sep(80000).deductions.pf).toBe(3000);
+  it('PF is 12% of Basic up to ₹25,000, ₹3,000 above it', () => {
+    expect(sep(20000).deductions.pf).toBe(1200);  // Basic 10,000
+    expect(sep(40000).deductions.pf).toBe(2400);  // Basic 20,000
+    expect(sep(50000).deductions.pf).toBe(3000);  // Basic 25,000
+    expect(sep(50002).deductions.pf).toBe(3000);  // Basic 25,001
+    expect(sep(100000).deductions.pf).toBe(3000); // Basic 50,000
   });
-  it('PF ignores LOP: ₹20,000 gross with 10 LOP days still ₹2,400', () => {
-    expect(sep(20000, 10).deductions.pf).toBe(2400);
-    expect(sep(20000, 30).deductions.pf).toBe(2400);
+  it('PF ignores LOP: Basic 20,000 with 10 LOP days still ₹2,400', () => {
+    expect(sep(40000, 10).deductions.pf).toBe(2400);
   });
-  it('₹37,500 gross with 3 LOP days: gross 33,751, PF capped at ₹3,000, net 30,551', () => {
+  it('₹37,500 gross with 3 LOP days: gross 33,751, PF 12% of full Basic 18,750 = ₹2,250, net 31,301', () => {
     const p = sep(37500, 3);
     expect(p.earnings.map((e) => e.amount)).toEqual([16875, 8438, 3375, 5063]);
     expect(p.gross).toBe(33751);
-    expect(p.deductions).toMatchObject({ pf: 3000, pt: 200, total: 3200 });
-    expect(p.net).toBe(30551);
+    expect(p.deductions).toMatchObject({ pf: 2250, pt: 200, total: 2450 });
+    expect(p.net).toBe(31301);
   });
 });
 
@@ -157,7 +157,7 @@ describe('RazorpayX Master CTC Report (Valencia)', () => {
     expect(r.monthlyGross).toBe(30000);
     expect(r.checkCtc).toBe(360000);
     expect(Object.fromEntries(r.components.map((c) => [c.code, c.annual]))).toEqual({ BASIC: 180000, HRA: 90000, LTA: 36000, SPECIAL: 54000 });
-    expect(r.employee.pf).toBe(3000); // gross above ₹25,000
+    expect(r.employee.pf).toBe(1800); // 12% of Basic 15,000
   });
   it('PF disabled and company without ESI: no PF, no ESI', () => {
     const r = splitCtc({ annualCtc: 120000, metro: true, pfCapMode: 'capped', state: 'MH', asOf: '2026-10', pfOptOut: true, esiExempt: true });
