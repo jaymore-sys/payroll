@@ -26,8 +26,9 @@ afterAll(() => closeDb());
 describe('consultants', () => {
   let a = '', b = '';
   it('adds consultants with masked PAN and bank', async () => {
-    const r = await as('payroll').post('/consultants', { name: 'Neha Consultant', pan: 'abcpn1234k', bank: { account: '001234567890', ifsc: 'hdfc0001234' }, monthlyFee: 60000, startDate: '2026-04-01' });
+    const r = await as('payroll').post('/consultants', { name: 'Neha Consultant', pan: 'abcpn1234k', bank: { account: '001234567890', ifsc: 'hdfc0001234' }, monthlyFee: 60000, tdsSection: '194J', startDate: '2026-04-01' });
     expect(r.status).toBe(201);
+    expect(r.body.tdsSection).toBe('194J');
     expect(r.body).toMatchObject({ pan: 'ABCPN1234K', bankLast4: '7890', tdsRate: 0.1 });
     expect(JSON.stringify(r.body)).not.toMatch(/001234567890/);
     a = r.body.id;
@@ -69,8 +70,6 @@ describe('consultants', () => {
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Consultant payments', 'Bank transfer', 'TDS']);
     expect(String(wb.getWorksheet('Bank transfer')!.getCell('C4').value)).toBe('001234567890');
     const slips = await as('payroll').get(`/reports/payslips?month=${month}`);
-    const row = slips.body.rows.find((r: { type: string }) => r.type === 'Consultant');
-    const slip = await as('payroll').get(`/consultant-payments/${row._slip.split('/')[2]}`);
-    expect(slip.body).toMatchObject({ consultant: { name: 'Neha Consultant', pan: 'ABCPN1234K' }, amount: 54000, tds: 5400, net: 48600 });
+    expect(slips.body.rows.some((r: { name: string }) => r.name === 'Neha Consultant')).toBe(false); // no payslip for consultants
   });
 });

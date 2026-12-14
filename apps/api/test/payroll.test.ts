@@ -265,3 +265,19 @@ describe('day-by-day attendance sheet (employees as columns, totals at the botto
     expect((await as('admin').post('/attendance/import', { month: m, fileBase64: b64, dryRun: false })).body.saved).toBe(2);
   });
 });
+
+describe('exited employees stay off payroll', () => {
+  it('an open run drops people who exited before the month, or were marked exited without a last working day', async () => {
+    const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+    const next = d.toISOString().slice(0, 7);
+    const run = (await as('admin').post('/payroll-runs', { month: next })).body;
+    const ids = async () => ((await as('admin').get(`/payroll-runs/${run.id}`)).body.items as { employeeId: string }[]).map((i) => i.employeeId);
+    const [a, b] = await ids();
+    const today = new Date().toISOString().slice(0, 10);
+    expect((await as('admin').post(`/employees/${a}/exit`, { lastWorkingDay: today, reason: 'Resigned' })).status).toBe(200);
+    expect((await as('admin').put(`/employees/${b}`, { status: 'EXITED' })).status).toBe(200);
+    const left = await ids();
+    expect(left).not.toContain(a);
+    expect(left).not.toContain(b);
+  });
+});

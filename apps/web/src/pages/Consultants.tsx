@@ -13,14 +13,22 @@ import { monthLabel, runLabel, runTone } from './Payroll';
 
 const shift = (m: string, by: number) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + by, 1)).toISOString().slice(0, 7);
 const lastMonth = () => shift(new Date().toISOString().slice(0, 7), -1);
-const RATES: [number, string][] = [[0.1, '10% — professional fees'], [0.02, '2% — technical services'], [0.01, '1% — contract (individual)'], [0, '0% — no TDS']];
+// TDS section and its rate (old section numbers; Income-tax Act 2025 s.393 keeps the same rates).
+const SECTIONS: [string, number, string][] = [
+  ['194J', 0.1, '194J — Professional fees (10%)'], ['194J', 0.02, '194J — Technical services (2%)'],
+  ['194C', 0.01, '194C — Contract, individual / HUF (1%)'], ['194C', 0.02, '194C — Contract, others (2%)'],
+  ['194H', 0.02, '194H — Commission / brokerage (2%)'], ['194I', 0.1, '194I — Rent, land / building (10%)'], ['194I', 0.02, '194I — Rent, plant / machinery (2%)'],
+  ['', 0, 'No TDS (0%)'],
+];
+const secKey = (s: string | null | undefined, r: number) => { const m = SECTIONS.find(([x, y]) => y === Number(r) && (x === (s ?? '') || !s)); return m ? `${m[0]}|${m[1]}` : `|${r}`; };
+const secLabel = (s: string | null | undefined, r: number) => SECTIONS.find(([x, y]) => `${x}|${y}` === secKey(s, r))?.[2] ?? `${Math.round(Number(r) * 100)}%`;
 
 function ConsultantForm({ c, open, onClose }: { c?: any; open: boolean; onClose: () => void }) {
-  const blank = { name: '', code: '', email: '', pan: '', account: '', ifsc: '', monthlyFee: '', tdsRate: 0.1, startDate: new Date().toISOString().slice(0, 10), endDate: '', active: true };
+  const blank = { name: '', code: '', email: '', pan: '', account: '', ifsc: '', monthlyFee: '', tdsRate: 0.1, tdsSection: '194J', startDate: new Date().toISOString().slice(0, 10), endDate: '', active: true };
   const [v, setV] = useState<any>(blank);
-  useEffect(() => setV(c ? { ...blank, ...c, pan: '', account: '', ifsc: '', monthlyFee: String(c.monthlyFee), endDate: c.endDate ?? '', code: c.code ?? '', email: c.email ?? '' } : blank), [c, open]);
+  useEffect(() => setV(c ? { ...blank, ...c, pan: '', account: '', ifsc: '', monthlyFee: String(c.monthlyFee), tdsSection: secKey(c.tdsSection, c.tdsRate).split('|')[0], endDate: c.endDate ?? '', code: c.code ?? '', email: c.email ?? '' } : blank), [c, open]);
   const save = useAct(() => {
-    const body: any = { name: v.name, code: v.code || null, email: v.email || null, monthlyFee: Number(v.monthlyFee), tdsRate: Number(v.tdsRate), startDate: v.startDate, endDate: v.endDate || null, active: v.active };
+    const body: any = { name: v.name, code: v.code || null, email: v.email || null, monthlyFee: Number(v.monthlyFee), tdsRate: Number(v.tdsRate), tdsSection: v.tdsSection || null, startDate: v.startDate, endDate: v.endDate || null, active: v.active };
     if (v.pan) body.pan = v.pan;
     if (v.account && v.ifsc) body.bank = { account: v.account, ifsc: v.ifsc };
     return c ? put(`/consultants/${c.id}`, body) : post('/consultants', body);
@@ -33,7 +41,8 @@ function ConsultantForm({ c, open, onClose }: { c?: any; open: boolean; onClose:
         <Field label="Name (as in the attendance sheet)"><Input value={v.name} onChange={set('name')} autoFocus /></Field>
         <Field label="Code (optional)"><Input value={v.code} onChange={set('code')} /></Field>
         <Field label="Monthly fee (₹)"><Input inputMode="numeric" value={v.monthlyFee} onChange={(e) => setV({ ...v, monthlyFee: e.target.value.replace(/\D/g, '') })} placeholder="e.g. 60000" /></Field>
-        <Field label="TDS"><Select value={v.tdsRate} onChange={set('tdsRate')}>{RATES.map(([r, l]) => <option key={r} value={r}>{l}</option>)}</Select></Field>
+        <Field label="TDS section"><Select value={secKey(v.tdsSection, v.tdsRate)} onChange={(e) => { const [s, r] = e.target.value.split('|'); setV({ ...v, tdsSection: s, tdsRate: Number(r) }); }}>
+          {SECTIONS.map(([s, r, l]) => <option key={`${s}|${r}`} value={`${s}|${r}`}>{l}</option>)}</Select></Field>
         <Field label="PAN" hint={c?.hasPan ? `Saved: ${c.pan} — leave blank to keep` : 'Without PAN, TDS is 20%'}><Input value={v.pan} onChange={(e) => setV({ ...v, pan: e.target.value.toUpperCase() })} placeholder="ABCDE1234F" /></Field>
         <Field label="Email (optional)"><Input value={v.email} onChange={set('email')} /></Field>
         <Field label="Bank account number" hint={c?.hasBank ? `Saved: XXXXXX${c.bankLast4} — leave blank to keep` : undefined}><Input inputMode="numeric" value={v.account} onChange={(e) => setV({ ...v, account: e.target.value.replace(/\D/g, '') })} /></Field>
@@ -60,7 +69,7 @@ function ConsultantList() {
             cols={[
               { h: 'Consultant', cell: (c: any) => <div><p className="font-semibold">{c.name}</p><p className="text-xs text-muted">{c.code ?? ''}{c.email ? ` · ${c.email}` : ''}</p></div> },
               { h: 'Monthly fee', className: 'text-right', cell: (c: any) => <b className="tabular-nums">{inr(c.monthlyFee)}</b> },
-              { h: 'TDS', cell: (c: any) => <Badge tone="brand">{c.hasPan ? `${Math.round(c.tdsRate * 100)}%` : '20% (no PAN)'}</Badge> },
+              { h: 'TDS section', cell: (c: any) => <Badge tone="brand">{c.hasPan ? secLabel(c.tdsSection, c.tdsRate) : `${c.tdsSection ? `${c.tdsSection} — ` : ''}20% (no PAN)`}</Badge> },
               { h: 'PAN / bank', cell: (c: any) => <span className="text-xs text-muted">{c.hasPan ? `PAN ${c.pan}` : 'No PAN'} · {c.hasBank ? `A/c ••${c.bankLast4}` : <span className="text-bad">no bank</span>}</span>, hideOnMobile: true },
               { h: 'Since', cell: (c: any) => <span className="text-xs">{date(c.startDate)}{c.endDate ? ` → ${date(c.endDate)}` : ''}</span>, hideOnMobile: true },
               { h: '', cell: (c: any) => c.active ? <Pencil className="h-4 w-4 text-muted" /> : <Badge>inactive</Badge> },
@@ -159,7 +168,7 @@ function MonthlyPayment() {
           <DataTable rows={data.items} keyOf={(i: any) => i.id}
             empty={<EmptyState icon={<Briefcase className="h-7 w-7" />} title="No active consultants this month" sub="Add consultants in the Consultants tab." />}
             cols={[
-              { h: 'Consultant', cell: (i: any) => <div className="min-w-[140px]"><p className="font-semibold">{i.name}</p><p className="text-xs text-muted">{i.hasPan ? `TDS ${Math.round(i.tdsRate * 100)}%` : 'No PAN — TDS 20%'}{!i.hasBank && ' · no bank'}</p></div> },
+              { h: 'Consultant', cell: (i: any) => <div className="min-w-[140px]"><p className="font-semibold">{i.name}</p><p className="text-xs text-muted">{i.hasPan ? `TDS ${secLabel(i.tdsSection, i.tdsRate)}` : 'No PAN — TDS 20%'}{!i.hasBank && ' · no bank'}</p></div> },
               { h: 'Monthly fee', className: 'text-right', cell: (i: any) => <span className="tabular-nums">{inr(i.monthlyFee)}</span> },
               { h: 'Days', className: 'text-center', cell: (i: any) => <span>{i.engagedDays}/{data.daysInMonth}</span>, hideOnMobile: true },
               { h: 'LOP days', cell: (i: any) => num(i, 'lopDays', 0.5) },

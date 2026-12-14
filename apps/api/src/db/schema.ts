@@ -306,6 +306,7 @@ export const consultants = pgTable('consultant', {
   bankEnc: text('bank_enc'), bankLast4: str('bank_last4'),
   monthlyFee: money('monthly_fee').notNull(),
   tdsRate: numeric('tds_rate', { precision: 5, scale: 4 }).notNull().default('0.1'), // 10% professional fees; 2% technical services
+  tdsSection: str('tds_section', 20), // e.g. 194J, 194C — chosen with the rate
   startDate: date('start_date').notNull(),
   endDate: date('end_date'),
   active: boolean('active').notNull().default(true),

@@ -1,5 +1,5 @@
 import { computePayslip, daysInMonth, fyMonth, taxYearOf, type Payslip } from '@payrollpro/engines';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db, insertReturning, schema, updateReturning } from '../db';
@@ -30,7 +30,8 @@ async function eligible(cid: string, month: string) {
   const { first, last } = monthBounds(month);
   const emps = await db.select().from(E).where(and(
     eq(E.companyId, cid), lte(E.doj, last), inArray(E.status, ['ACTIVE', 'NOTICE', 'EXITED']),
-    or(isNull(E.lastWorkingDay), gte(E.lastWorkingDay, first)),
+    // Exited: paid only up to the month of the last working day; marked exited without one → never on payroll.
+    or(and(isNull(E.lastWorkingDay), ne(E.status, 'EXITED')), gte(E.lastWorkingDay, first)),
   ));
   const structs = await db.select().from(S).where(and(eq(S.companyId, cid), lte(S.effectiveFrom, last), or(isNull(S.effectiveTo), gte(S.effectiveTo, first))))
     .orderBy(desc(S.effectiveFrom));
@@ -65,9 +66,13 @@ async function syncInputs(cid: string, runId: string, month: string) {
   // Drop people no longer on this month's payroll (joining date or salary changed since the run was created).
   const keep = new Set(withSalary.map(({ e }) => e.id));
   const stale = [...existing].filter((id) => !keep.has(id));
-  if (stale.length) await db.delete(I).where(and(eq(I.runId, runId), inArray(I.employeeId, stale)));
+  if (stale.length) {
+    await db.delete(I).where(and(eq(I.runId, runId), inArray(I.employeeId, stale)));
+    await db.delete(P).where(and(eq(P.runId, runId), inArray(P.employeeId, stale))); // e.g. exited since: their payslip goes too
+  }
   const add = withSalary.filter(({ e }) => !existing.has(e.id)).map(({ e }) => ({ companyId: cid, runId, employeeId: e.id, lopDays: String(att.get(e.id)?.lopDays ?? lwp.get(e.id) ?? 0) }));
   if (add.length) await db.insert(I).values(add);
+  if (stale.length || add.length) await db.update(R).set({ status: 'DRAFT' }).where(and(eq(R.id, runId), eq(R.status, 'CALCULATED'))); // list changed → recalculate
   return add.length;
 }
 
@@ -96,8 +101,10 @@ payrollRouter.delete('/payroll-runs/:id', requireRole('COMPANY_ADMIN'), h(async 
 
 /* ---------- detail with checklist and variance ---------- */
 payrollRouter.get('/payroll-runs/:id', requireRole(...ADMIN), h(async (req, res) => {
-  const run = await loadRun(req);
+  let run = await loadRun(req);
   const cid = req.user!.cid;
+  // Keep an open run's list current: people who exited (or joined) since it was created.
+  if (run.status !== 'FINALISED') { await syncInputs(cid, run.id, run.month); run = await loadRun(req); }
   const rows = await db.select({
     input: I, employeeId: E.id, code: E.code, name: sql<string>`concat(${E.firstName}, ' ', ${E.lastName})`, department: schema.departments.name,
     hasPan: sql<boolean>`${E.panEnc} is not null`.mapWith(Boolean), hasBank: sql<boolean>`${E.bankEnc} is not null`.mapWith(Boolean), status: E.status, doj: E.doj, lastWorkingDay: E.lastWorkingDay,

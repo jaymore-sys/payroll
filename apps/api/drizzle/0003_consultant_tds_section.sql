@@ -1,0 +1,1 @@
+ALTER TABLE `consultant` ADD `tds_section` varchar(20);

@@ -248,17 +248,14 @@ const REPORTS: Record<string, { title: string; group: string; desc: string; peri
     },
   },
   'payslips': {
-    title: 'Payslips', group: 'Payroll', period: 'month', desc: 'View or download the payslip of any employee or consultant for the month',
+    title: 'Payslips', group: 'Payroll', period: 'month', desc: 'View or download the payslip of any employee for the month',
     async build({ cid, month }) {
       const emp = await slips(cid, month);
-      const CP = schema.consultantPayments, CR = schema.consultantRuns, C = schema.consultants;
-      const cons = await db.select({ p: CP, c: C }).from(CP).innerJoin(CR, eq(CR.id, CP.runId)).innerJoin(C, eq(C.id, CP.consultantId)).where(and(eq(CR.companyId, cid), eq(CR.month, month))).orderBy(asc(C.name));
       return {
         title: `Payslips — ${label(month)}`, sub: `${await runNote(cid, month)} · click View to open, Download to save as PDF`,
         columns: [c('code', 'Code'), c('name', 'Name'), c('type', 'Type'), c('gross', 'Gross', true), c('net', 'Net pay', true), c('status', 'Status'), c('_view', 'View'), c('_download', 'Download')],
         rows: [
           ...emp.map(({ slip, e, status }) => ({ code: e.code, name: name(e), type: e.employmentType === 'intern' ? 'Intern' : 'Employee', gross: Number(slip.gross), net: Number(slip.net), status: slip.hold ? 'On hold' : status === 'FINALISED' ? 'Approved' : 'Not approved', _slip: `/payslips/${slip.id}/print` })),
-          ...cons.map(({ p, c: k }) => ({ code: k.code ?? '', name: k.name, type: 'Consultant', gross: Number(p.amount), net: Number(p.net), status: '', _slip: `/consultant-payments/${p.id}/print` })),
         ],
       };
     },
