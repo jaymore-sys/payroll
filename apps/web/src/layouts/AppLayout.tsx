@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Banknote, Bell, Briefcase, ChevronDown, Building2, Plus, Calculator, CalendarCheck2, CheckCheck, ChevronsLeft, ClipboardCheck, FileClock, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Moon, ReceiptText, ShieldCheck, Sun, UserCircle2, Users, Wallet, X,
+  Banknote, Bell, Briefcase, Check, ChevronDown, Building2, Plus, Calculator, CalendarCheck2, CheckCheck, ChevronsLeft, ClipboardCheck, FileClock, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Moon, ReceiptText, ShieldCheck, Sun, UserCircle2, Users, Wallet, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
@@ -214,6 +214,8 @@ function CompanySwitcher({ onDone, row }: { onDone?: () => void; row?: boolean }
   const [adding, setAdding] = useState(false);
   const [v, setV] = useState({ name: '', legalName: '' });
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const ref = useClickAway(open, () => setOpen(false));
   if (!me) return null;
   const go = async (id: string) => {
     setBusy(true);
@@ -226,17 +228,46 @@ function CompanySwitcher({ onDone, row }: { onDone?: () => void; row?: boolean }
     catch (e) { toast.error(e instanceof ApiError ? e.message : 'Could not add the company'); } finally { setBusy(false); }
   };
   const admin = can('COMPANY_ADMIN');
+  const canOpen = admin || me.companies.length > 1;
+  const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   return (
-    <div className={clsx(row && 'flex items-center gap-2')}>
-      {me.companies.length > 1 ? (
-        <select aria-label="Company" disabled={busy} value={me.company.id} onChange={(e) => go(e.target.value)}
-          className="w-full truncate rounded-xl border-0 bg-surface-2 px-3 py-2 text-xs font-semibold text-muted focus:ring-2 focus:ring-brand/40">
-          {me.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      ) : <div className="truncate rounded-xl bg-surface-2 px-3 py-2 text-xs font-semibold text-muted">{me.company.name}</div>}
-      {admin && <button type="button" onClick={() => setAdding(true)} title="Add company"
-        className={clsx('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft', row ? 'whitespace-nowrap' : 'mt-1.5 w-full')}>
-        <Plus className="h-3.5 w-3.5" />Add company</button>}
+    <div ref={ref} className="relative" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button type="button" disabled={!canOpen || busy} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title={me.company.name}
+        className={clsx('group flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-2.5 py-2 text-left transition-colors',
+          canOpen && 'hover:border-brand/40 hover:bg-brand-soft/40', open && 'border-brand/50 ring-2 ring-brand/15', row && 'max-w-xs')}>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg gradient-brand text-[11px] font-bold text-white">{initials(me.company.name)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-bold leading-tight text-ink">{me.company.name}</span>
+          <span className="block text-[11px] leading-tight text-muted">{me.companies.length > 1 ? `${me.companies.length} companies` : 'Company'}</span>
+        </span>
+        {canOpen && <ChevronDown className={clsx('h-4 w-4 shrink-0 text-muted transition-transform', open && 'rotate-180')} />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div role="menu" initial={{ opacity: 0, y: -6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.97 }} transition={spring}
+            className={clsx('absolute left-0 top-full z-50 mt-2 origin-top rounded-2xl border border-line bg-surface p-1.5 shadow-2xl', row ? 'w-72' : 'w-full min-w-[15rem]')}>
+            <p className="px-2.5 pb-1 pt-1.5 text-[10.5px] font-bold uppercase tracking-wide text-muted">Your companies</p>
+            {me.companies.map((c) => {
+              const current = c.id === me.company.id;
+              return (
+                <button key={c.id} role="menuitem" type="button" title={c.name} onClick={() => { setOpen(false); if (!current) go(c.id); }}
+                  className={clsx('flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors', current ? 'bg-brand-soft/60' : 'hover:bg-surface-2')}>
+                  <span className={clsx('grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[10px] font-bold', current ? 'gradient-brand text-white' : 'bg-surface-2 text-muted')}>{initials(c.name)}</span>
+                  <span className={clsx('min-w-0 flex-1 truncate', current && 'font-semibold text-ink')}>{c.name}</span>
+                  {current && <Check className="h-4 w-4 shrink-0 text-brand" />}
+                </button>
+              );
+            })}
+            {admin && <>
+              <div className="my-1.5 h-px bg-line" />
+              <button role="menuitem" type="button" onClick={() => { setOpen(false); setAdding(true); }}
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm font-semibold text-brand transition-colors hover:bg-brand-soft">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-dashed border-brand/50"><Plus className="h-4 w-4" /></span>Add company
+              </button>
+            </>}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <Modal open={adding} onClose={() => setAdding(false)} title="Add company"
         footer={<><Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button><Button loading={busy} disabled={v.name.trim().length < 2} onClick={add}>Add and switch</Button></>}>
         <div className="grid gap-4">
@@ -289,7 +320,7 @@ export default function AppLayout() {
           <button onClick={() => setMobile(true)} aria-label="Open menu" className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface md:hidden"><Menu className="h-5 w-5" /></button>
           <div className="md:hidden"><Logo collapsed /></div>
           {/* Collapsed sidebar (and tablets): the company menu moves up here. */}
-          {collapsed && <div className="hidden min-w-0 max-w-sm flex-1 md:block"><CompanySwitcher row /></div>}
+          {collapsed && <div className="hidden w-64 md:block"><CompanySwitcher row /></div>}
           <div className="flex-1" />
           <ThemeToggle /><Notifications /><UserMenu />
         </header>
