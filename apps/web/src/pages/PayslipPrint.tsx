@@ -56,7 +56,7 @@ export default function PayslipPrint() {
         <button onClick={() => window.print()} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white">Download PDF</button>
       </div>
       <Page n={1} of={pages}>
-        <SlipHeader company={data.company.name} month={data.month} />
+        <SlipHeader company={data.company.name} month={data.month} logo={data.company.logo ?? undefined} />
         <Summary net={p.net} gross={p.gross} deductions={p.deductions.total} />
         <div className="relative mt-6 grid grid-cols-[44mm_1fr] gap-4">
           <InfoColumn rows={[

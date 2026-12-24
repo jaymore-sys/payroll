@@ -35,6 +35,17 @@ function AddEmployee({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [ptDeduct, setPtDeduct] = useState(true);
   const [done, setDone] = useState<{ code: string; tempPassword?: string } | null>(null);
   const m = useMasters();
+  const { me, switchCompany } = useAuth();
+  const [switching, setSwitching] = useState(false);
+  // The employee is created in the chosen company: choosing one switches to it (branches, departments, managers are per company).
+  const pickCompany = async (id: string) => {
+    setSwitching(true);
+    try {
+      await switchCompany(id);
+      (['branchId', 'departmentId', 'designationId', 'managerId'] as const).forEach((k) => f.setValue(k, ''));
+      toast.success(`Adding to ${me?.companies.find((c) => c.id === id)?.name}`);
+    } catch { toast.error('Could not switch company'); } finally { setSwitching(false); }
+  };
   const { data: mgrs } = useQuery<any>({ queryKey: ['employees', 'all-min'], queryFn: () => get('/employees?limit=200&sort=name'), enabled: open });
   const f = useForm<Form>({ resolver: zodResolver(schema), defaultValues: { gender: 'M', employmentType: 'permanent', taxRegime: 'new', doj: new Date().toISOString().slice(0, 10) } });
   const e = f.formState.errors;
@@ -78,6 +89,8 @@ function AddEmployee({ open, onClose }: { open: boolean; onClose: () => void }) 
           <AnimatePresence mode="wait" custom={dir}>
             <motion.div key={step} custom={dir} initial={{ opacity: 0, x: dir * 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: dir * -40 }} transition={{ duration: 0.25 }} className="grid gap-4 sm:grid-cols-2">
               {step === 0 && <>
+                {me && me.companies.length > 1 && <div className="sm:col-span-2"><Field label="Company" hint="The employee is added to this company">
+                  <Select disabled={switching} value={me.company.id} onChange={(ev) => pickCompany(ev.target.value)}>{me.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field></div>}
                 <Field label="First name" error={err('firstName')}><Input {...f.register('firstName')} autoFocus /></Field>
                 <Field label="Last name" error={err('lastName')}><Input {...f.register('lastName')} /></Field>
                 <Field label="Gender"><Select {...f.register('gender')}><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option></Select></Field>

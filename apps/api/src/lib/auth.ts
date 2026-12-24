@@ -52,6 +52,19 @@ export async function ensureLogin(cid: string, employeeId: string, email: string
 }
 export const verifyPassword = (hashed: string, p: string) => verify(hashed, p).catch(() => false);
 
+/** A user belongs to their own company and to any company they were added to (company_member). */
+export async function isMember(userId: string, homeCid: string, cid: string) {
+  if (cid === homeCid) return true;
+  const [m] = await db.select({ id: schema.companyMembers.id }).from(schema.companyMembers).where(and(eq(schema.companyMembers.userId, userId), eq(schema.companyMembers.companyId, cid)));
+  return !!m;
+}
+/** The company a new session opens in: the one last switched to, if the user still belongs to it. */
+export const activeCompany = async (u: { id: string; companyId: string; currentCompanyId: string | null }) =>
+  u.currentCompanyId && (await isMember(u.id, u.companyId, u.currentCompanyId)) ? u.currentCompanyId : u.companyId;
+/** The employee record exists only in the user's own company: elsewhere they have no self-service view. */
+export const tokenFor = (u: { id: string; companyId: string; roles: Role[]; employeeId: string | null; tokenVersion: number }, cid: string) =>
+  signAccess({ sub: u.id, cid, roles: u.roles, eid: cid === u.companyId ? u.employeeId : null, ver: u.tokenVersion });
+
 /** Verifies the access token AND that the user is still active with the same token version (so password change / deactivation revokes at once). */
 export const requireAuth = h(async (req: Request, _res: Response, next: NextFunction) => {
   const header = req.headers.authorization;
@@ -63,12 +76,12 @@ export const requireAuth = h(async (req: Request, _res: Response, next: NextFunc
     throw new ApiError(401, 'token_expired', 'Session expired');
   }
   if (p.purpose) throw new ApiError(401, 'unauthenticated', 'Please sign in');
-  const [u] = await db.select({ active: schema.users.active, ver: schema.users.tokenVersion, roles: schema.users.roles, eid: schema.users.employeeId, mcp: schema.users.mustChangePassword })
-    .from(schema.users).where(and(eq(schema.users.id, p.sub!), eq(schema.users.companyId, p.cid)));
-  if (!u || !u.active || u.ver !== p.ver) throw new ApiError(401, 'session_revoked', 'Please sign in again');
+  const [u] = await db.select({ active: schema.users.active, ver: schema.users.tokenVersion, roles: schema.users.roles, eid: schema.users.employeeId, mcp: schema.users.mustChangePassword, home: schema.users.companyId })
+    .from(schema.users).where(eq(schema.users.id, p.sub!));
+  if (!u || !u.active || u.ver !== p.ver || !(await isMember(p.sub!, u.home, p.cid))) throw new ApiError(401, 'session_revoked', 'Please sign in again');
   // Default password: only the sign-in routes (me, change-password, logout) work until it is changed.
   if (u.mcp && !req.originalUrl.startsWith('/api/v1/auth/')) throw new ApiError(403, 'password_change_required', 'Please set your own password first');
-  req.user = { sub: p.sub!, cid: p.cid, roles: u.roles, eid: u.eid, ver: u.ver };
+  req.user = { sub: p.sub!, cid: p.cid, roles: u.roles, eid: p.cid === u.home ? u.eid : null, ver: u.ver };
   next();
 });
 

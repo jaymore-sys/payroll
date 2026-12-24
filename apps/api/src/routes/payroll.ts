@@ -331,11 +331,11 @@ payrollRouter.get('/payslips/:id', h(async (req, res) => {
   if (!admin && (p.slip.employeeId !== req.user!.eid || p.status !== 'FINALISED')) throw notFound('Payslip');
   const [{ bankEnc, panEnc, ...e }] = await db.select({ code: E.code, firstName: E.firstName, lastName: E.lastName, panEnc: E.panEnc, uan: E.uan, bankEnc: E.bankEnc, doj: E.doj, dob: E.dob, taxRegime: E.taxRegime, employmentType: E.employmentType, designation: schema.designations.name, department: schema.departments.name })
     .from(E).leftJoin(schema.designations, eq(schema.designations.id, E.designationId)).leftJoin(schema.departments, eq(schema.departments.id, E.departmentId)).where(eq(E.id, p.slip.employeeId));
-  const [c] = await db.select({ name: schema.companies.legalName, display: schema.companies.name, address: schema.companies.address }).from(schema.companies).where(eq(schema.companies.id, req.user!.cid));
+  const [c] = await db.select({ name: schema.companies.legalName, display: schema.companies.name, address: schema.companies.address, logo: schema.companies.logo }).from(schema.companies).where(eq(schema.companies.id, req.user!.cid));
   const bank = bankEnc ? decryptJson<{ ifsc: string; account: string }>(bankEnc) : null; // shown in full, like the RazorpayX payslip
   const slip = p.slip.detail as Payslip;
   res.json({ id: p.slip.id, month: p.slip.month, label: monthLabel(p.slip.month), status: p.status,
     employee: { ...e, pan: panEnc ? decrypt(panEnc) : null, account: bank?.account ?? null, ifsc: bank?.ifsc ?? null },
-    company: { name: c.name ?? c.display, address: c.address }, payslip: slip,
+    company: { name: c.name ?? c.display, address: c.address, logo: c.logo }, payslip: slip,
     monthlyTax: e.employmentType === 'intern' ? [] : await monthlyTax(req.user!.cid, p.slip.employeeId, p.slip.month, slip) });
 }));

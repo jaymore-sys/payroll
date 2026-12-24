@@ -5,10 +5,11 @@ import {
   Banknote, Bell, Briefcase, ChevronDown, Building2, Calculator, CalendarCheck2, CheckCheck, ChevronsLeft, ClipboardCheck, FileClock, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Moon, ReceiptText, ShieldCheck, Sun, UserCircle2, Users, Wallet, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandMark';
-import { Avatar, Badge } from '../components/ui';
-import { get, put } from '../lib/api';
+import { Avatar, Badge, Button, Field, Input, Modal } from '../components/ui';
+import { ApiError, get, post, put } from '../lib/api';
 import { useAuth, type Role } from '../lib/auth';
 import { dateTime, roleLabel } from '../lib/format';
 import { page, spring } from '../lib/motion';
@@ -206,6 +207,46 @@ function UserMenu() {
   );
 }
 
+/** Current company; admins in more than one company switch here, and a Company Admin adds another one. */
+function CompanySwitcher({ onDone }: { onDone?: () => void }) {
+  const { me, can, switchCompany } = useAuth();
+  const nav = useNavigate();
+  const [adding, setAdding] = useState(false);
+  const [v, setV] = useState({ name: '', legalName: '' });
+  const [busy, setBusy] = useState(false);
+  if (!me) return null;
+  const go = async (id: string) => {
+    setBusy(true);
+    try { await switchCompany(id); nav('/'); onDone?.(); toast.success(`Switched to ${me.companies.find((c) => c.id === id)?.name ?? 'company'}`); }
+    catch (e) { toast.error(e instanceof ApiError ? e.message : 'Could not switch company'); } finally { setBusy(false); }
+  };
+  const add = async () => {
+    setBusy(true);
+    try { const c = await post('/companies', { name: v.name, legalName: v.legalName || null }); setAdding(false); setV({ name: '', legalName: '' }); await go(c.id); toast('Set up its branches, departments and logo in Company setup', { icon: '🏢' }); }
+    catch (e) { toast.error(e instanceof ApiError ? e.message : 'Could not add the company'); } finally { setBusy(false); }
+  };
+  const admin = can('COMPANY_ADMIN');
+  return (
+    <>
+      {me.companies.length > 1 || admin ? (
+        <select aria-label="Company" disabled={busy} value={me.company.id} onChange={(e) => (e.target.value === '+' ? setAdding(true) : go(e.target.value))}
+          className="w-full truncate rounded-xl border-0 bg-surface-2 px-3 py-2 text-xs font-semibold text-muted focus:ring-2 focus:ring-brand/40">
+          {me.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {admin && <option value="+">+ Add company…</option>}
+        </select>
+      ) : <div className="truncate rounded-xl bg-surface-2 px-3 py-2 text-xs font-semibold text-muted">{me.company.name}</div>}
+      <Modal open={adding} onClose={() => setAdding(false)} title="Add company"
+        footer={<><Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button><Button loading={busy} disabled={v.name.trim().length < 2} onClick={add}>Add and switch</Button></>}>
+        <div className="grid gap-4">
+          <Field label="Company name"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoFocus placeholder="e.g. Valencia Foods" /></Field>
+          <Field label="Legal name (optional, shown on payslips)"><Input value={v.legalName} onChange={(e) => setV({ ...v, legalName: e.target.value })} placeholder="e.g. Valencia Foods Private Limited" /></Field>
+          <p className="text-xs text-muted">The new company starts empty: its own employees, payroll, reports and settings. Switch between companies from this menu.</p>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
 export default function AppLayout() {
   const [userCollapsed, setCollapsed] = useCollapsed();
   const tablet = useMedia('(min-width: 768px) and (max-width: 1023px)'); // tablets get the icon rail
@@ -220,7 +261,7 @@ export default function AppLayout() {
       {/* Desktop sidebar */}
       <motion.aside animate={{ width: collapsed ? 84 : 260 }} transition={spring} className="pt-safe fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-surface/80 backdrop-blur-xl md:flex">
         <div className="flex h-16 items-center px-5"><Logo collapsed={collapsed} /></div>
-        <div className="px-4 pb-3">{!collapsed && <div className="truncate rounded-xl bg-surface-2 px-3 py-2 text-xs font-semibold text-muted">{me?.company.name}</div>}</div>
+        <div className="px-4 pb-3">{!collapsed && <CompanySwitcher />}</div>
         <SideNav collapsed={collapsed} />
         {!tablet && <button onClick={() => setCollapsed(!collapsed)} className="m-3 flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold text-muted hover:bg-surface-2 hover:text-ink">
           <motion.span animate={{ rotate: collapsed ? 180 : 0 }}><ChevronsLeft className="h-4 w-4" /></motion.span>{!collapsed && 'Collapse'}
@@ -235,6 +276,7 @@ export default function AppLayout() {
           <motion.aside key="drawer" initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 320, damping: 32 }}
             className="pt-safe pb-safe fixed inset-y-0 left-0 z-50 flex w-[82vw] max-w-[300px] flex-col bg-surface shadow-2xl md:hidden">
             <div className="flex h-16 items-center justify-between px-5"><Logo /><button onClick={() => setMobile(false)} aria-label="Close menu" className="rounded-lg p-2 text-muted hover:bg-surface-2"><X className="h-5 w-5" /></button></div>
+            <div className="px-4 pb-3"><CompanySwitcher onDone={() => setMobile(false)} /></div>
             <SideNav animatePill={false} collapsed={false} onNavigate={() => setMobile(false)} />
           </motion.aside>
         )}

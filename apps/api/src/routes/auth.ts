@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticator } from 'otplib';
@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { db, schema, updateReturning } from '../db';
 import { isProd } from '../env';
 import { audit } from '../lib/audit';
-import { ACCESS_TTL_SEC, DEFAULT_PASSWORD, hashPassword, requireAuth, signAccess, signChallenge, verifyChallenge, verifyPassword } from '../lib/auth';
+import { ACCESS_TTL_SEC, activeCompany, DEFAULT_PASSWORD, hashPassword, isMember, requireAuth, signChallenge, tokenFor, verifyChallenge, verifyPassword } from '../lib/auth';
 import { decrypt, encrypt, randomToken, sha256 } from '../lib/crypto';
 import { ApiError, h, parse } from '../lib/http';
 
@@ -39,8 +39,9 @@ async function issueSession(req: Request, res: Response, user: typeof U.$inferSe
   const token = randomToken();
   await db.insert(RT).values({ userId: user.id, tokenHash: sha256(token), family, expiresAt: new Date(Date.now() + REFRESH_DAYS * 864e5), ip: req.ip, userAgent: req.get('user-agent')?.slice(0, 200) });
   res.cookie(COOKIE, token, { ...cookieOpts, maxAge: REFRESH_DAYS * 864e5 });
-  const accessToken = signAccess({ sub: user.id, cid: user.companyId, roles: user.roles, eid: user.employeeId, ver: user.tokenVersion });
-  return { accessToken, expiresIn: ACCESS_TTL_SEC, user: { id: user.id, email: user.email, roles: user.roles, employeeId: user.employeeId, totpEnabled: user.totpEnabled } };
+  const cid = await activeCompany(user);
+  const accessToken = tokenFor(user, cid);
+  return { accessToken, expiresIn: ACCESS_TTL_SEC, user: { id: user.id, email: user.email, roles: user.roles, employeeId: cid === user.companyId ? user.employeeId : null, totpEnabled: user.totpEnabled } };
 }
 
 authRouter.post('/login', h(async (req, res) => {
@@ -111,13 +112,33 @@ authRouter.post('/logout', h(async (req, res) => {
   res.status(204).end();
 }));
 
+/** The companies this user can switch between: their own first, then the ones they were added to. */
+async function myCompanies(userId: string, homeCid: string) {
+  const C = schema.companies, M = schema.companyMembers;
+  const [home] = await db.select({ id: C.id, name: C.name }).from(C).where(eq(C.id, homeCid));
+  const others = await db.select({ id: C.id, name: C.name }).from(M).innerJoin(C, eq(C.id, M.companyId)).where(eq(M.userId, userId)).orderBy(asc(C.name));
+  return [home, ...others.filter((c) => c.id !== homeCid)];
+}
+
 authRouter.get('/me', requireAuth, h(async (req, res) => {
-  const [u] = await db.select({ id: U.id, email: U.email, roles: U.roles, employeeId: U.employeeId, totpEnabled: U.totpEnabled, lastLoginAt: U.lastLoginAt, mustChangePassword: U.mustChangePassword }).from(U).where(eq(U.id, req.user!.sub));
-  const [company] = await db.select({ id: schema.companies.id, name: schema.companies.name }).from(schema.companies).where(eq(schema.companies.id, req.user!.cid));
-  const emp = u.employeeId
-    ? (await db.select({ firstName: schema.employees.firstName, lastName: schema.employees.lastName, code: schema.employees.code }).from(schema.employees).where(eq(schema.employees.id, u.employeeId)))[0]
+  const [{ home, ...u }] = await db.select({ id: U.id, email: U.email, roles: U.roles, totpEnabled: U.totpEnabled, lastLoginAt: U.lastLoginAt, mustChangePassword: U.mustChangePassword, home: U.companyId }).from(U).where(eq(U.id, req.user!.sub));
+  const companies = await myCompanies(u.id, home);
+  const company = companies.find((c) => c.id === req.user!.cid)!;
+  const employeeId = req.user!.eid;
+  const emp = employeeId
+    ? (await db.select({ firstName: schema.employees.firstName, lastName: schema.employees.lastName, code: schema.employees.code }).from(schema.employees).where(eq(schema.employees.id, employeeId)))[0]
     : null;
-  res.json({ ...u, company, employee: emp });
+  res.json({ ...u, employeeId, company, companies, employee: emp });
+}));
+
+/** Switch to another company the user belongs to: a new access token for it; new sessions open there too. */
+authRouter.post('/switch-company', requireAuth, h(async (req, res) => {
+  const { companyId } = parse(z.object({ companyId: z.string().uuid() }), req.body);
+  const [user] = await db.select().from(U).where(eq(U.id, req.user!.sub));
+  if (!(await isMember(user.id, user.companyId, companyId))) throw new ApiError(404, 'not_found', 'Company not found');
+  await db.update(U).set({ currentCompanyId: companyId === user.companyId ? null : companyId }).where(eq(U.id, user.id));
+  await audit(req, 'switch_company', 'company', companyId, { companyId: req.user!.cid }, { companyId }, companyId, user.id);
+  res.json({ accessToken: tokenFor(user, companyId), expiresIn: ACCESS_TTL_SEC });
 }));
 
 const passwordSchema = z.string().min(10, 'Use at least 10 characters').max(200)

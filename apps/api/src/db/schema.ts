@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
-  bigint, boolean, date as dateCol, decimal, index, int, json, mysqlEnum, mysqlTable as pgTable, text, timestamp as ts, uniqueIndex, varchar,
+  bigint, boolean, date as dateCol, decimal, index, int, json, mediumtext, mysqlEnum, mysqlTable as pgTable, text, timestamp as ts, uniqueIndex, varchar,
 } from 'drizzle-orm/mysql-core';
 
 const uuid = (name: string) => varchar(name, { length: 36 });
@@ -50,6 +50,8 @@ export const companies = pgTable('company', {
   nextEmployeeSeq: integer('next_employee_seq').notNull().default(1),
   /** Weekly-off pattern for leave counting: 0 = Sunday; offSaturdaysOfMonth e.g. [2, 4]. */
   weekPattern: jsonb('week_pattern').$type<{ weeklyOffs: number[]; offSaturdaysOfMonth?: number[] }>().notNull().$defaultFn(() => ({ weeklyOffs: [0], offSaturdaysOfMonth: [2, 4] })),
+  /** Payslip logo as a data: URL. null = the built-in logo (the first company's), '' = no logo. */
+  logo: mediumtext('logo'),
   ...stamps,
 });
 
@@ -116,8 +118,18 @@ export const users = pgTable('app_user', {
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   /** Set for a default/temporary password: every screen is blocked until the user picks their own. */
   mustChangePassword: boolean('must_change_password').notNull().default(false),
+  /** Company the user last switched to (one they belong to); null = their own company (companyId). */
+  currentCompanyId: uuid('current_company_id'),
   ...stamps,
 }, (t) => [index('app_user_company_id_idx').on(t.companyId)]);
+
+/** Other companies a user can switch to (an admin's second company). The user's own company (app_user.company_id) is implied. */
+export const companyMembers = pgTable('company_member', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
+  ...stamps,
+}, (t) => [uniqueIndex('company_member_user_id_company_id_uq').on(t.userId, t.companyId)]);
 
 export const refreshTokens = pgTable('refresh_token', {
   id: id(),

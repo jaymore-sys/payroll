@@ -14,7 +14,7 @@ function CompanyForm({ c, edit }: { c: any; edit: boolean }) {
   const [v, setV] = useState<any>(c);
   const [errs, setErrs] = useState<Record<string, string>>({});
   useEffect(() => setV(c), [c]);
-  const save = useAct(() => put('/company', Object.fromEntries(Object.entries(v).filter(([k]) => !['id', 'createdAt', 'updatedAt', 'nextEmployeeSeq', 'twoPersonRule'].includes(k)))), { success: 'Company saved', invalidate: [['company']] });
+  const save = useAct(() => put('/company', Object.fromEntries(Object.entries(v).filter(([k]) => !['id', 'createdAt', 'updatedAt', 'nextEmployeeSeq', 'twoPersonRule', 'logo'].includes(k)))), { success: 'Company saved', invalidate: [['company']] });
   useEffect(() => { setErrs(fieldErrors(save.error)); }, [save.error]);
   const t = (k: string, l: string, upper = false) => <Field label={l} error={errs[k]}><Input disabled={!edit} value={v[k] ?? ''} onChange={(e) => setV({ ...v, [k]: upper ? e.target.value.toUpperCase() : e.target.value })} /></Field>;
   return (
@@ -38,6 +38,35 @@ function CompanyForm({ c, edit }: { c: any; edit: boolean }) {
         </div>
         {edit && <div className="mt-5 flex justify-end"><Button loading={save.isPending} onClick={() => save.mutate()}>Save changes</Button></div>}</Card>
     </Stagger>
+  );
+}
+
+/** The logo printed on this company's payslips. Saved as soon as it is chosen. */
+function LogoCard({ logo, edit }: { logo: string | null; edit: boolean }) {
+  const save = useAct((l: string) => put('/company', { logo: l }), { success: 'Payslip logo saved', invalidate: [['company']] });
+  const pick = (file?: File) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast.error('Choose a PNG, JPG or WebP image');
+    if (file.size > 500_000) return toast.error('Keep the logo under 500 KB');
+    const r = new FileReader();
+    r.onload = () => save.mutate(String(r.result));
+    r.readAsDataURL(file);
+  };
+  const src = logo === null ? '/company-logo.png' : logo;
+  return (
+    <Card hover={false}><CardTitle sub="Printed at the top of every payslip of this company">Payslip logo</CardTitle>
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="grid h-20 w-48 place-items-center rounded-xl border border-dashed border-line bg-white p-2">
+          {src ? <img src={src} alt="Company logo" className="max-h-16 max-w-full object-contain" /> : <span className="text-xs text-muted">No logo</span>}
+        </div>
+        {edit && <div className="flex flex-wrap gap-2">
+          <label className="cursor-pointer"><input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+            <span className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90">{save.isPending ? 'Saving…' : 'Upload logo'}</span></label>
+          {src && <Button variant="secondary" onClick={() => save.mutate('')}>Remove</Button>}
+        </div>}
+      </div>
+      <p className="mt-3 text-xs text-muted">PNG, JPG or WebP, under 500 KB. A wide logo on a white or transparent background looks best.</p>
+    </Card>
   );
 }
 
@@ -76,7 +105,7 @@ export default function Settings() {
     <>
       <PageHeader title="Company setup" sub={edit ? 'Everything the payroll engine needs before the first run' : 'Read-only for Payroll Managers'} />
       <div className="mb-5"><Tabs value={tab} onChange={setTab} tabs={[{ id: 'company', label: 'Company & pay', icon: <Building2 className="h-4 w-4" /> }, { id: 'entities', label: 'Legal entities', icon: <Landmark className="h-4 w-4" /> }, { id: 'branches', label: 'Branches', icon: <MapPin className="h-4 w-4" /> }, { id: 'org', label: 'Departments & designations', icon: <Shapes className="h-4 w-4" /> }, { id: 'holidays', label: 'Holidays', icon: <CalendarDays className="h-4 w-4" /> }]} /></div>
-      {tab === 'company' && (c ? <><CompanyForm c={c} edit={edit} />{edit && <div className="mt-5"><ResetData /></div>}</> : <Skeleton className="h-96" />)}
+      {tab === 'company' && (c ? <><CompanyForm c={c} edit={edit} /><div className="mt-5"><LogoCard logo={c.logo} edit={edit} /></div>{edit && <div className="mt-5"><ResetData /></div>}</> : <Skeleton className="h-96" />)}
       {tab === 'entities' && <MasterList path="entities" title="Legal entities" sub="Each entity has its own PAN, TAN, PF and ESI codes" canEdit={edit}
         fields={[{ k: 'name', label: 'Name' }, { k: 'pan', label: 'PAN', upper: true }, { k: 'tan', label: 'TAN', upper: true }, { k: 'pfCode', label: 'PF establishment code', upper: true }, { k: 'esiCode', label: 'ESI employer code' }]}
         render={(r) => <div><p className="font-semibold">{r.name}</p><p className="text-xs text-muted">PAN {r.pan ?? '—'} · TAN {r.tan ?? '—'} · PF {r.pfCode ?? '—'} · ESI {r.esiCode ?? '—'}</p></div>} />}

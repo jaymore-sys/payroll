@@ -22,7 +22,18 @@ const companySchema = z.object({
   payableDaysMethod: z.enum(['calendar', 'fixed30', 'working']), pfCapMode: z.enum(['capped', 'actual']),
   labourCodeMode: z.boolean(), twoPersonRule: z.boolean(), esiEnabled: z.boolean(),
   weekPattern: z.object({ weeklyOffs: z.array(z.number().int().min(0).max(6)).max(7), offSaturdaysOfMonth: z.array(z.number().int().min(1).max(5)).max(5).optional() }).strict(), employeeCodePrefix: z.string().regex(/^[A-Z0-9-]{1,8}$/),
+  // Payslip logo: a PNG / JPEG / WebP image up to ~500 KB, or '' for none.
+  logo: z.string().max(700_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Upload a PNG, JPG or WebP image').or(z.literal('')).nullable(),
 }).partial();
+
+/** A Company Admin adds another company and can then switch to it (it starts empty: set it up in Settings). */
+companyRouter.post('/companies', requireRole('COMPANY_ADMIN'), h(async (req, res) => {
+  const d = parse(z.object({ name: z.string().trim().min(2).max(200), legalName: opt(z.string().trim().max(200)) }), req.body);
+  const [c] = await insertReturning(C, { name: d.name, legalName: d.legalName ?? d.name, logo: '' });
+  await db.insert(schema.companyMembers).values({ userId: req.user!.sub, companyId: c.id });
+  await audit(req, 'create', 'company', c.id, undefined, { name: c.name }, c.id);
+  res.status(201).json({ id: c.id, name: c.name });
+}));
 
 companyRouter.get('/company', h(async (req, res) => {
   const [c] = await db.select().from(C).where(eq(C.id, req.user!.cid));

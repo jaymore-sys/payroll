@@ -34,6 +34,7 @@ export function Page({ children, n, of }: { children: ReactNode; n: number; of: 
   );
 }
 
+/** logo: the company's uploaded logo; undefined = the built-in one; '' = none. */
 export function SlipHeader({ company, month, logo = '/company-logo.png' }: { company: string; month: string; logo?: string }) {
   return (
     <>
@@ -41,7 +42,7 @@ export function SlipHeader({ company, month, logo = '/company-logo.png' }: { com
       <div className="pointer-events-none absolute left-[9mm] top-[34mm] h-24 w-20 -skew-x-[30deg] bg-gradient-to-br from-orange-100/70 to-sky-100/50" />
       <div className="pointer-events-none absolute right-[9mm] top-[40mm] h-14 w-32 -skew-x-[40deg] bg-gradient-to-r from-amber-50 to-rose-50" />
       <div className="relative flex items-center gap-6 border-b border-slate-100 pb-4">
-        <img src={logo} alt="" className="h-12 w-auto object-contain" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+        {logo && <img src={logo} alt="" className="h-12 w-auto max-w-[45mm] object-contain" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
         <p className="flex-1 text-[13px] font-bold uppercase">{company}</p>
         <div className="border-l border-slate-200 pl-4">
           <p className="text-[13px] font-bold">Payslip: {shortMonth(month)}</p>

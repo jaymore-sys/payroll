@@ -29,6 +29,13 @@
       "when": 1797244634381,
       "tag": "0003_consultant_tds_section",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1798110542508,
+      "tag": "0004_multi_company_logo",
+      "breakpoints": true
     }
   ]
 }
