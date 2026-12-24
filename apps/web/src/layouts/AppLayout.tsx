@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Banknote, Bell, Briefcase, ChevronDown, Building2, Calculator, CalendarCheck2, CheckCheck, ChevronsLeft, ClipboardCheck, FileClock, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Moon, ReceiptText, ShieldCheck, Sun, UserCircle2, Users, Wallet, X,
+  Banknote, Bell, Briefcase, ChevronDown, Building2, Plus, Calculator, CalendarCheck2, CheckCheck, ChevronsLeft, ClipboardCheck, FileClock, FileSpreadsheet, LayoutDashboard, LogOut, Menu, Moon, ReceiptText, ShieldCheck, Sun, UserCircle2, Users, Wallet, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
@@ -208,7 +208,7 @@ function UserMenu() {
 }
 
 /** Current company; admins in more than one company switch here, and a Company Admin adds another one. */
-function CompanySwitcher({ onDone }: { onDone?: () => void }) {
+function CompanySwitcher({ onDone, row }: { onDone?: () => void; row?: boolean }) {
   const { me, can, switchCompany } = useAuth();
   const nav = useNavigate();
   const [adding, setAdding] = useState(false);
@@ -227,14 +227,16 @@ function CompanySwitcher({ onDone }: { onDone?: () => void }) {
   };
   const admin = can('COMPANY_ADMIN');
   return (
-    <>
-      {me.companies.length > 1 || admin ? (
-        <select aria-label="Company" disabled={busy} value={me.company.id} onChange={(e) => (e.target.value === '+' ? setAdding(true) : go(e.target.value))}
+    <div className={clsx(row && 'flex items-center gap-2')}>
+      {me.companies.length > 1 ? (
+        <select aria-label="Company" disabled={busy} value={me.company.id} onChange={(e) => go(e.target.value)}
           className="w-full truncate rounded-xl border-0 bg-surface-2 px-3 py-2 text-xs font-semibold text-muted focus:ring-2 focus:ring-brand/40">
           {me.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          {admin && <option value="+">+ Add company…</option>}
         </select>
       ) : <div className="truncate rounded-xl bg-surface-2 px-3 py-2 text-xs font-semibold text-muted">{me.company.name}</div>}
+      {admin && <button type="button" onClick={() => setAdding(true)} title="Add company"
+        className={clsx('flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft', row ? 'whitespace-nowrap' : 'mt-1.5 w-full')}>
+        <Plus className="h-3.5 w-3.5" />Add company</button>}
       <Modal open={adding} onClose={() => setAdding(false)} title="Add company"
         footer={<><Button variant="secondary" onClick={() => setAdding(false)}>Cancel</Button><Button loading={busy} disabled={v.name.trim().length < 2} onClick={add}>Add and switch</Button></>}>
         <div className="grid gap-4">
@@ -243,7 +245,7 @@ function CompanySwitcher({ onDone }: { onDone?: () => void }) {
           <p className="text-xs text-muted">The new company starts empty: its own employees, payroll, reports and settings. Switch between companies from this menu.</p>
         </div>
       </Modal>
-    </>
+    </div>
   );
 }
 
@@ -286,6 +288,8 @@ export default function AppLayout() {
         <header className="pt-safe sticky top-0 z-20 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-2 border-b border-line bg-bg/75 px-3 backdrop-blur-xl sm:gap-3 sm:px-6">
           <button onClick={() => setMobile(true)} aria-label="Open menu" className="grid h-10 w-10 place-items-center rounded-xl border border-line bg-surface md:hidden"><Menu className="h-5 w-5" /></button>
           <div className="md:hidden"><Logo collapsed /></div>
+          {/* Collapsed sidebar (and tablets): the company menu moves up here. */}
+          {collapsed && <div className="hidden min-w-0 max-w-sm flex-1 md:block"><CompanySwitcher row /></div>}
           <div className="flex-1" />
           <ThemeToggle /><Notifications /><UserMenu />
         </header>
