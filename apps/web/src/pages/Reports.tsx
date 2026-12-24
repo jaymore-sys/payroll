@@ -38,6 +38,7 @@ export default function Reports() {
     try { await download(`/reports/${key}?${qs}&format=xlsx`, `${key}-${month}.xlsx`); } catch (e) { toast.error(e instanceof ApiError ? e.message : 'Download failed'); }
   };
 
+  const named = !!rep?.columns.some((c) => c.key === 'name');
   return (
     <>
         <Card hover={false} className="min-w-0 p-0" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
@@ -56,7 +57,9 @@ export default function Reports() {
           <motion.div key={key + qs} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="overflow-x-auto p-2 sm:p-3">
             {error ? <p className="p-4 text-sm text-bad">{(error as Error).message}</p> : isLoading || !rep ? <Skeleton className="h-80" /> : (
               <DataTable rows={rows} keyOf={(r) => rows.indexOf(r).toString()} empty={<EmptyState icon={<FileSpreadsheet className="h-7 w-7" />} title="Nothing to show" sub="No data for this report and period." />}
-                cols={rep.columns.map((c) => ({ h: c.label, className: c.money ? 'text-right whitespace-nowrap' : 'whitespace-nowrap', cell: (r: Record<string, any>) => c.key === '_view'
+                // Phone cards: the person's name (and code) as the heading when the report has them.
+                mobileTitle={named ? (r: Record<string, any>) => <span>{r.name}{r.code ? <span className="ml-1.5 text-xs font-normal text-muted">{r.code}</span> : null}</span> : undefined}
+                cols={rep.columns.map((c) => ({ h: c.label, hideOnMobile: named && (c.key === 'name' || c.key === 'code'), action: c.key === '_view' || c.key === '_download', className: c.money ? 'text-right whitespace-nowrap' : 'whitespace-nowrap', cell: (r: Record<string, any>) => c.key === '_view'
                   ? <Button size="sm" variant="secondary" icon={<Eye className="h-3.5 w-3.5" />} onClick={() => window.open(`${r._slip}?view=1`, '_blank', 'noopener')}>View</Button>
                   : c.key === '_download'
                   ? <Button size="sm" icon={<Download className="h-3.5 w-3.5" />} onClick={() => window.open(r._slip, '_blank', 'noopener')}>Download</Button>

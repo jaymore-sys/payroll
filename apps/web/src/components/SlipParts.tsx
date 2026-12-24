@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 /** Shared building blocks for printable payslips (RazorpayX payslip layout). */
 export const amt = (n: number) => Math.round(n).toLocaleString('en-IN');
@@ -14,13 +14,19 @@ const tone = {
 export type Tone = keyof typeof tone;
 
 export function PrintStyles() {
+  // Phones: keep the A4 layout and scale the page to the screen (like a PDF preview) instead of squeezing it.
+  useEffect(() => {
+    const fit = () => document.documentElement.style.setProperty('--slip-zoom', String(Math.min(1, (Math.min(window.innerWidth, window.screen.width) - 8) / 794)));
+    fit(); window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
   return (
     <style>{`
       @page { size: A4; margin: 0 }
       html, body { background: #e5e7eb !important; color-scheme: light }
       .slip-page { width: 210mm; min-height: 297mm; margin: 16px auto; background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,.12); display: flex; flex-direction: column; position: relative; overflow: hidden; }
       @media print { html, body { background: #fff !important } .slip-page { margin: 0; box-shadow: none; min-height: 296mm; height: 296mm; } .slip-page + .slip-page { break-before: page; } .no-print { display: none !important } }
-      @media screen and (max-width: 820px) { .slip-page { width: 100%; min-height: auto; margin: 0 0 12px; } }
+      @media screen and (max-width: 820px) { .slip-page { margin: 4px auto 12px; zoom: var(--slip-zoom, 1); } }
     `}</style>
   );
 }

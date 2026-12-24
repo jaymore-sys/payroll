@@ -37,7 +37,8 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(({ variant = 'prim
 /* ---------- Card ---------- */
 export function Card({ className, children, hover = true, ...p }: HTMLMotionProps<'div'> & { hover?: boolean }) {
   return (
-    <motion.div variants={pop} whileHover={hover ? { y: -3, transition: spring } : undefined} className={clsx('card p-5', className)} {...p}>
+    // Default padding only when the caller sets none: `p-0` next to `p-5` would lose to it in the stylesheet.
+    <motion.div variants={pop} whileHover={hover ? { y: -3, transition: spring } : undefined} className={clsx('card', !/(^|\s)p-\d/.test(className ?? '') && 'p-4 sm:p-5', className)} {...p}>
       {children}
     </motion.div>
   );
@@ -219,9 +220,12 @@ export function Ring({ value, max, size = 76, stroke = 8, color = 'rgb(var(--bra
 }
 
 /** Table on desktop, stacked cards on phones. Rows animate in. */
-export function DataTable<T>({ rows, cols, onRow, keyOf, empty }: {
+export function DataTable<T>({ rows, cols, onRow, keyOf, empty, mobileTitle }: {
   rows: T[]; keyOf: (r: T) => string; onRow?: (r: T) => void; empty?: ReactNode;
-  cols: { h: string; cell: (r: T) => ReactNode; className?: string; hideOnMobile?: boolean }[];
+  /** action: buttons, shown side by side at the bottom of the phone card without a label. */
+  cols: { h: string; cell: (r: T) => ReactNode; className?: string; hideOnMobile?: boolean; action?: boolean }[];
+  /** Heading of the phone card; default: the first column. */
+  mobileTitle?: (r: T) => ReactNode;
 }) {
   if (!rows.length) return <>{empty}</>;
   return (
@@ -241,12 +245,24 @@ export function DataTable<T>({ rows, cols, onRow, keyOf, empty }: {
       </div>
       <motion.div variants={stagger(0.04)} initial="hidden" animate="show" className="space-y-2.5 md:hidden">
         {rows.map((r) => (
-          <motion.div key={keyOf(r)} variants={pop} onClick={() => onRow?.(r)} whileTap={onRow ? { scale: 0.98 } : undefined} className="rounded-xl border border-line bg-surface p-3.5">
-            {cols.filter((c) => !c.hideOnMobile).map((c, i) => (
-              <div key={c.h} className={clsx('flex items-center justify-between gap-3 py-1 text-sm', i === 0 && 'pb-2')}>
-                {i > 0 && <span className="text-xs text-muted">{c.h}</span>}<div className={clsx(i === 0 ? 'w-full' : 'text-right')}>{c.cell(r)}</div>
-              </div>
-            ))}
+          <motion.div key={keyOf(r)} variants={pop} onClick={() => onRow?.(r)} whileTap={onRow ? { scale: 0.98 } : undefined} className="rounded-xl border border-line bg-surface p-3">
+            {/* Phone card: first column as the heading, the rest two to a row, label above value. */}
+            {((shown) => {
+              const fields = shown.filter((c) => !c.action), actions = shown.filter((c) => c.action);
+              const [first, ...rest] = mobileTitle ? [null, ...fields] : fields;
+              return <>
+                <div className="text-sm font-semibold">{mobileTitle ? mobileTitle(r) : first!.cell(r)}</div>
+                {rest.length > 0 && <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line/60 pt-2.5">
+                  {rest.map((c) => (
+                    <div key={c!.h} className="min-w-0">
+                      {c!.h && <p className="truncate text-[10.5px] font-semibold uppercase tracking-wide text-muted">{c!.h}</p>}
+                      <div className="mt-0.5 min-w-0 text-sm">{c!.cell(r)}</div>
+                    </div>
+                  ))}
+                </div>}
+                {actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{actions.map((c) => <div key={c.h}>{c.cell(r)}</div>)}</div>}
+              </>;
+            })(cols.filter((c) => !c.hideOnMobile))}
           </motion.div>
         ))}
       </motion.div>

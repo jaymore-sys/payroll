@@ -256,11 +256,11 @@ export default function PayrollRun() {
         </Stagger>
       )}
 
-      {step === 1 && <Stagger className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      {step === 1 && <Stagger className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
         {data.checklist.map((c: any) => (
-          <motion.div key={c.key} variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="card flex items-start gap-3 p-4">
+          <motion.div key={c.key} variants={{ hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }} className="card flex items-start gap-2.5 p-3 sm:gap-3 sm:p-4">
             <span className={clsx('mt-1 h-2.5 w-2.5 shrink-0 rounded-full', { green: 'bg-ok', amber: 'bg-warn', red: 'bg-bad animate-pulse' }[c.level as string])} />
-            <div className="min-w-0"><p className="text-2xl font-extrabold leading-none">{c.count}</p><p className="mt-1 text-xs text-muted">{c.label}</p>{c.names?.length > 0 && <p className="mt-1 truncate text-[11px] text-muted">{c.names.join(', ')}</p>}</div>
+            <div className="min-w-0"><p className="text-xl font-extrabold leading-none sm:text-2xl">{c.count}</p><p className="mt-1 text-xs text-muted">{c.label}</p>{c.names?.length > 0 && <p className="mt-1 truncate text-[11px] text-muted">{c.names.join(', ')}</p>}</div>
           </motion.div>
         ))}
       </Stagger>}

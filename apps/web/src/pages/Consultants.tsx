@@ -126,7 +126,7 @@ function MonthlyPayment() {
   const over = (i: any, k: 'amountOverride' | 'tdsOverride', calc: number | null) => {
     const v = val(i)[k];
     return (
-      <div className="flex items-center justify-end gap-1">
+      <div className="flex items-center gap-1 md:justify-end">
         <Input type="number" min={0} step={1} disabled={locked} value={v ?? calc ?? ''} placeholder="—"
           onChange={(e) => setInp({ ...inp, [i.id]: { ...val(i), [k]: e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0) } })}
           className={clsx('!px-2 !py-1.5 w-28 text-right', v != null && 'border-warn/60 bg-warn/10')} title={v != null ? 'Entered manually' : 'Calculated'} />
